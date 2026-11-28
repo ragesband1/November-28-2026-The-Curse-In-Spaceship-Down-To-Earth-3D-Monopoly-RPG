@@ -1,0 +1,2139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>The Curse In Spaceship Down To Earth — 3D Monopoly RPG</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet" />
+  <!-- Three.js r128 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+  <style>
+    :root {
+      --bg-dark: #070b14;
+      --panel-bg: rgba(11, 18, 34, 0.82);
+      --panel-border: rgba(56, 189, 248, 0.24);
+      --accent-cyan: #22d3ee;
+      --accent-amber: #fbbf24;
+      --accent-emerald: #34d399;
+      --accent-rose: #fb7185;
+      --accent-violet: #a78bfa;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: var(--bg-dark);
+      color: #f8fafc;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      user-select: none;
+    }
+
+    code, pre, .font-mono {
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    #game-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      display: block;
+      z-index: 1;
+      cursor: grab;
+    }
+
+    #game-canvas:active {
+      cursor: grabbing;
+    }
+
+    /* Stereoscopic / VR split overlay effect when VR mode is toggled */
+    body.vr-active #vr-vignette {
+      display: flex;
+    }
+
+    #vr-vignette {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 5;
+      pointer-events: none;
+      background: radial-gradient(circle at center, transparent 62%, rgba(0, 0, 0, 0.72) 100%);
+      border-left: 3px solid rgba(34, 211, 238, 0.45);
+      border-right: 3px solid rgba(167, 139, 250, 0.45);
+    }
+
+    .glass-panel {
+      background: var(--panel-bg);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--panel-border);
+      border-radius: 16px;
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    }
+
+    .hud-interactive {
+      pointer-events: auto;
+    }
+
+    .hud-shell {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 12px;
+      gap: 10px;
+    }
+
+    @media (min-width: 1024px) {
+      .hud-shell {
+        padding: 16px;
+      }
+    }
+
+    /* Custom subtle scrollbars for drawers/modals/logs */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.5);
+      border-radius: 999px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(100, 116, 139, 0.55);
+      border-radius: 999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(34, 211, 238, 0.65);
+    }
+
+    @keyframes pulseGlow {
+      0%, 100% { box-shadow: 0 0 14px rgba(34, 211, 238, 0.35); }
+      50% { box-shadow: 0 0 26px rgba(251, 191, 36, 0.65); }
+    }
+
+    .roll-glow {
+      animation: pulseGlow 2.2s infinite ease-in-out;
+    }
+  </style>
+</head>
+<body>
+  <!-- 3D Three.js Canvas -->
+  <canvas id="game-canvas"></canvas>
+
+  <!-- VR Optical Frame Indicator -->
+  <div id="vr-vignette">
+    <div class="w-1/2 h-full border-r border-cyan-400/20 flex items-end justify-center pb-4">
+      <span class="text-[10px] font-mono uppercase tracking-widest text-cyan-300/70 bg-slate-950/70 px-2 py-0.5 rounded">L-Eye Stereoscopic Field</span>
+    </div>
+    <div class="w-1/2 h-full flex items-end justify-center pb-4">
+      <span class="text-[10px] font-mono uppercase tracking-widest text-violet-300/70 bg-slate-950/70 px-2 py-0.5 rounded">R-Eye Stereoscopic Field</span>
+    </div>
+  </div>
+
+  <!-- Main HUD Overlay -->
+  <div class="hud-shell">
+    <!-- TOP BAR -->
+    <header class="flex flex-wrap items-center justify-between gap-2">
+      <!-- Title & Lore Badge -->
+      <div class="glass-panel hud-interactive px-3.5 py-2 flex items-center gap-3 max-w-full">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-cyan-400 via-emerald-400 to-amber-400 flex items-center justify-center text-slate-950 font-black text-base shadow-lg shrink-0">
+          🐾
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2 flex-wrap">
+            <h1 class="text-xs sm:text-sm md:text-base font-extrabold tracking-tight text-white truncate">
+              The Curse In Spaceship Down To Earth
+            </h1>
+            <span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-400/30">
+              100 TILES • 3D MONOPOLY
+            </span>
+          </div>
+          <p class="text-[11px] text-slate-300 truncate">
+            Lodi the Dog Savior vs. Werpanot (Shokoy) • Sage: Wizard Zombalungot • Moon Serum by Petmalu
+          </p>
+        </div>
+      </div>
+
+      <!-- Top Controls: Camera, VR, Audio, Voice, Lore, Source -->
+      <div class="glass-panel hud-interactive px-2.5 py-1.5 flex items-center gap-1.5 flex-wrap">
+        <button id="btn-cam-mode" class="px-2.5 py-1.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-cyan-300 border border-cyan-500/30 text-xs font-semibold transition flex items-center gap-1" title="Cycle 3D Camera Mode">
+          <span>🎥</span>
+          <span id="cam-mode-label">Follow Lodi</span>
+        </button>
+
+        <button id="btn-vr-toggle" class="px-2.5 py-1.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-violet-300 border border-violet-500/30 text-xs font-semibold transition flex items-center gap-1" title="Toggle VR / Stereoscopic Mode">
+          <span>🥽</span>
+          <span id="vr-label">VR: OFF</span>
+        </button>
+
+        <button id="btn-audio-toggle" class="px-2.5 py-1.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-emerald-300 border border-emerald-500/30 text-xs font-semibold transition flex items-center gap-1" title="Toggle Web Audio Synth & SFX">
+          <span>🎵</span>
+          <span id="audio-label">Audio: ON</span>
+        </button>
+
+        <button id="btn-voice-toggle" class="px-2.5 py-1.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-amber-300 border border-amber-500/30 text-xs font-semibold transition flex items-center gap-1" title="Toggle AI Voice Announcements">
+          <span>🗣️</span>
+          <span id="voice-label">AI Voice: ON</span>
+        </button>
+
+        <button id="btn-open-lore" class="px-2.5 py-1.5 rounded-lg bg-indigo-600/80 hover:bg-indigo-500 text-white text-xs font-semibold transition flex items-center gap-1">
+          <span>📜</span>
+          <span>Story & 10 Gems</span>
+        </button>
+
+        <button id="btn-open-source" class="px-2.5 py-1.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-600/50 text-xs font-semibold transition flex items-center gap-1">
+          <span>&lt;/&gt;</span>
+          <span>Code & State</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- MIDDLE SECTION: LEFT STATS & GEMS / RIGHT ACTION CARD -->
+    <div class="flex-1 flex flex-col lg:flex-row justify-between items-stretch lg:items-start gap-2.5 min-h-0 overflow-hidden">
+      <!-- LEFT PANEL: Players, 10 Periodic Element Gems & Threat/Mutation -->
+      <aside class="glass-panel hud-interactive w-full lg:w-80 xl:w-96 p-3 flex flex-col gap-2.5 max-h-[36vh] lg:max-h-full overflow-y-auto shrink-0">
+        <!-- Turn & Economy Summary -->
+        <div class="flex items-center justify-between border-b border-slate-700/70 pb-2">
+          <div>
+            <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Active Turn</div>
+            <div id="hud-turn-player" class="text-sm font-extrabold text-cyan-300">Lodi (Dog Savior)</div>
+          </div>
+          <div class="text-right">
+            <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Dice Readout</div>
+            <div id="hud-dice-readout" class="text-sm font-mono font-bold text-amber-300">🎲 — + — = —</div>
+          </div>
+        </div>
+
+        <!-- Players Cards -->
+        <div id="players-list" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-2"></div>
+
+        <!-- World Building Caps: 100 Properties, 100 Houses, 100 Hotels -->
+        <div class="bg-slate-900/75 border border-slate-700/70 rounded-xl p-2.5">
+          <div class="flex items-center justify-between text-[11px] font-bold text-slate-200 mb-1.5">
+            <span>🏙️ World Structures Pool</span>
+            <span class="font-mono text-cyan-300">100 Props Max</span>
+          </div>
+          <div class="grid grid-cols-3 gap-1.5 text-center text-[11px] font-mono">
+            <div class="bg-slate-800/90 rounded-lg p-1.5 border border-slate-700">
+              <div class="text-slate-400 text-[10px]">OWNED</div>
+              <div id="stat-owned-props" class="font-bold text-cyan-300">0 / 100</div>
+            </div>
+            <div class="bg-slate-800/90 rounded-lg p-1.5 border border-slate-700">
+              <div class="text-slate-400 text-[10px]">HOUSES</div>
+              <div id="stat-houses-pool" class="font-bold text-emerald-300">0 / 100</div>
+            </div>
+            <div class="bg-slate-800/90 rounded-lg p-1.5 border border-slate-700">
+              <div class="text-slate-400 text-[10px]">HOTELS</div>
+              <div id="stat-hotels-pool" class="font-bold text-amber-300">0 / 100</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Werpanot & Animal Shokoy Mutation / Spaceship Threat Meter -->
+        <div class="bg-rose-950/35 border border-rose-500/30 rounded-xl p-2.5">
+          <div class="flex items-center justify-between text-xs font-bold mb-1">
+            <span class="text-rose-300">🛸 Werpanot & Shokoy Curse</span>
+            <span id="curse-threat-pct" class="font-mono text-rose-200">15%</span>
+          </div>
+          <div class="w-full h-2.5 bg-slate-900 rounded-full overflow-hidden border border-rose-500/20">
+            <div id="curse-threat-bar" class="h-full bg-gradient-to-r from-amber-500 via-rose-500 to-fuchsia-600 transition-all duration-500" style="width: 15%"></div>
+          </div>
+          <div class="flex justify-between text-[10px] text-slate-300 mt-1 font-mono">
+            <span id="stat-spaceships">Spaceships: 1</span>
+            <span id="stat-animal-shokoys">Animal Shokoys: 3</span>
+            <span id="stat-lodi-power">Lodi Power: 10</span>
+          </div>
+        </div>
+
+        <!-- 10 Periodic Element Gems Tracker -->
+        <div class="bg-slate-900/75 border border-slate-700/70 rounded-xl p-2.5">
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="text-[11px] font-bold text-amber-300">💎 10 Periodic Element Gems</span>
+            <span id="gems-collected-count" class="text-[11px] font-mono text-emerald-300">0 / 10 Lodi</span>
+          </div>
+          <div id="gems-grid" class="grid grid-cols-2 gap-1 text-[10px]"></div>
+        </div>
+      </aside>
+
+      <!-- RIGHT PANEL: Active Tile Inspector, Action Controls & Event Log -->
+      <div class="flex flex-col gap-2.5 w-full lg:w-80 xl:w-96 max-h-[42vh] lg:max-h-full overflow-y-auto shrink-0">
+        <!-- Current Tile & Contextual Action Card -->
+        <div id="action-card" class="glass-panel hud-interactive p-3.5 flex flex-col gap-2.5">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <div class="flex items-center gap-1.5">
+                <span id="tile-index-badge" class="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-400/30">TILE #0</span>
+                <span id="tile-type-badge" class="text-[10px] font-semibold px-2 py-0.5 rounded bg-slate-800 text-slate-300">START</span>
+              </div>
+              <h2 id="tile-name" class="text-sm sm:text-base font-extrabold text-white mt-1">Earth Launchpad & Tunnel Sanctuary</h2>
+            </div>
+            <div id="tile-price-tag" class="text-xs font-mono font-bold text-emerald-300 bg-emerald-950/60 border border-emerald-500/30 px-2 py-1 rounded-lg shrink-0">
+              $200 PASS
+            </div>
+          </div>
+
+          <p id="tile-desc" class="text-xs text-slate-300 leading-relaxed">
+            Where Astronaut Petmalu once departed for the Moon and where surviving humans shelter in deep tunnels from Werpanot.
+          </p>
+
+          <div id="tile-meta-row" class="flex flex-wrap items-center justify-between text-[11px] font-mono text-slate-300 bg-slate-900/75 rounded-lg px-2.5 py-1.5 border border-slate-800">
+            <span id="tile-owner-label">Owner: Unclaimed</span>
+            <span id="tile-buildings-label">🏠 0 | 🏨 0</span>
+            <span id="tile-rent-label">Rent: $25</span>
+          </div>
+
+          <!-- Action Buttons -->
+          <div class="grid grid-cols-2 gap-2 pt-1">
+            <button id="btn-roll-dice" class="col-span-2 roll-glow py-2.5 px-4 rounded-xl bg-gradient-to-r from-cyan-400 via-sky-400 to-emerald-400 hover:brightness-110 active:scale-[0.99] text-slate-950 font-black text-sm tracking-wide transition cursor-pointer flex items-center justify-center gap-2">
+              <span>🎲</span>
+              <span id="btn-roll-label">ROLL 2 3D DICE</span>
+            </button>
+
+            <button id="btn-buy-prop" disabled class="py-2 px-3 rounded-xl bg-emerald-600/90 hover:bg-emerald-500 disabled:opacity-35 disabled:pointer-events-none text-white font-bold text-xs transition cursor-pointer">
+              🏙️ Buy Property
+            </button>
+
+            <button id="btn-build-house" disabled class="py-2 px-3 rounded-xl bg-amber-600/90 hover:bg-amber-500 disabled:opacity-35 disabled:pointer-events-none text-white font-bold text-xs transition cursor-pointer">
+              🏠 + House
+            </button>
+
+            <button id="btn-build-hotel" disabled class="py-2 px-3 rounded-xl bg-rose-600/90 hover:bg-rose-500 disabled:opacity-35 disabled:pointer-events-none text-white font-bold text-xs transition cursor-pointer">
+              🏨 + Hotel
+            </button>
+
+            <button id="btn-end-turn" disabled class="py-2 px-3 rounded-xl bg-indigo-600/90 hover:bg-indigo-500 disabled:opacity-35 disabled:pointer-events-none text-white font-bold text-xs transition cursor-pointer">
+              ⏭️ End Turn
+            </button>
+          </div>
+        </div>
+
+        <!-- Live Chronicle / Event Log -->
+        <div class="glass-panel hud-interactive p-3 flex-1 min-h-[130px] flex flex-col">
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-cyan-300">📡 Chronicle & Combat Feed</span>
+            <button id="btn-clear-log" class="text-[10px] text-slate-400 hover:text-white">Clear</button>
+          </div>
+          <div id="event-log" class="flex-1 overflow-y-auto space-y-1.5 text-xs pr-1"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- BOTTOM QUICK TILE JUMP BAR -->
+    <footer class="glass-panel hud-interactive px-3 py-1.5 flex items-center justify-between gap-2 text-[11px]">
+      <div class="flex items-center gap-2 overflow-x-auto py-0.5">
+        <span class="text-slate-400 font-semibold shrink-0">Quick Jump:</span>
+        <button data-jump="0" class="jump-tile-btn px-2 py-0.5 rounded bg-slate-800 hover:bg-cyan-500/30 text-cyan-300 font-mono shrink-0">#0 Launchpad</button>
+        <button data-jump="10" class="jump-tile-btn px-2 py-0.5 rounded bg-slate-800 hover:bg-amber-500/30 text-amber-300 font-mono shrink-0">#10 Wizard Sage</button>
+        <button data-jump="25" class="jump-tile-btn px-2 py-0.5 rounded bg-slate-800 hover:bg-rose-500/30 text-rose-300 font-mono shrink-0">#25 Moon Serum Lab</button>
+        <button data-jump="50" class="jump-tile-btn px-2 py-0.5 rounded bg-slate-800 hover:bg-emerald-500/30 text-emerald-300 font-mono shrink-0">#50 Shokoy Invasion</button>
+        <button data-jump="75" class="jump-tile-btn px-2 py-0.5 rounded bg-slate-800 hover:bg-violet-500/30 text-violet-300 font-mono shrink-0">#75 Tunnel Citadel</button>
+      </div>
+      <div class="hidden sm:flex items-center gap-3 text-[11px] text-slate-300 font-mono shrink-0">
+        <span>Drag: Orbit</span>
+        <span>Scroll: Zoom</span>
+        <span id="fps-counter" class="text-emerald-400">60 FPS</span>
+      </div>
+    </footer>
+  </div>
+
+  <!-- CHANCE / COMMUNITY CHEST / GEM CARD DRAW MODAL -->
+  <div id="card-modal" class="fixed inset-0 z-30 hidden items-center justify-center bg-slate-950/75 backdrop-blur-sm p-4">
+    <div id="card-modal-box" class="glass-panel max-w-md w-full p-5 border-2 border-amber-400/60 shadow-2xl transform transition-all">
+      <div class="flex items-center justify-between mb-2">
+        <span id="card-category-badge" class="text-xs font-mono font-extrabold uppercase px-2.5 py-1 rounded-full bg-amber-400/20 text-amber-300 border border-amber-400/40">
+          ✨ CHANCE CARD
+        </span>
+        <span id="card-code-label" class="text-xs font-mono text-slate-400">CARD #01</span>
+      </div>
+      <h3 id="card-title" class="text-lg font-extrabold text-white mt-1">Wizard Zombalungot's Necromancer Whisper</h3>
+      <p id="card-body" class="text-sm text-slate-200 mt-2 leading-relaxed">
+        You speak the ancient name Zombalungot! A Periodic Element Gem resonates across the board.
+      </p>
+      <div id="card-effect-pill" class="mt-3 p-2.5 rounded-xl bg-slate-900/90 border border-slate-700 text-xs font-mono text-emerald-300">
+        Effect applied.
+      </div>
+      <button id="btn-close-card" class="mt-4 w-full py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 hover:brightness-110 text-slate-950 font-black text-sm cursor-pointer">
+        Continue Adventure
+      </button>
+    </div>
+  </div>
+
+  <!-- STORY, CHARACTERS & 10 GEMS LORE MODAL -->
+  <div id="lore-modal" class="fixed inset-0 z-30 hidden items-center justify-center bg-slate-950/80 backdrop-blur-md p-4">
+    <div class="glass-panel max-w-3xl w-full max-h-[86vh] flex flex-col overflow-hidden border border-cyan-400/40">
+      <div class="px-5 py-3.5 border-b border-slate-700/80 flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <span class="text-xl">📜</span>
+          <h3 class="text-base sm:text-lg font-extrabold text-white">Lore & Mythology: The Curse In Spaceship Down To Earth</h3>
+        </div>
+        <button id="btn-close-lore" class="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold cursor-pointer">✕ Close</button>
+      </div>
+      <div class="p-5 overflow-y-auto space-y-4 text-xs sm:text-sm text-slate-200 leading-relaxed">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div class="bg-slate-900/80 border border-cyan-500/30 rounded-xl p-3.5">
+            <div class="font-extrabold text-cyan-300 mb-1">🐾 Lodi the Dog Savior (Protagonist)</div>
+            <p class="text-xs text-slate-300">
+              Loyal dog companion who discovers Astronaut Petmalu's fatal betrayal on the Moon. Guided by Wizard Zombalungot, Lodi consumes the 10 Periodic Element Gems to evolve into the <strong>Immortal Good Dog Shokoy</strong> and protect surviving humans hiding in tunnels, restoring Earth's people, animals, and homes.
+            </p>
+          </div>
+          <div class="bg-slate-900/80 border border-rose-500/30 rounded-xl p-3.5">
+            <div class="font-extrabold text-rose-300 mb-1">🦈 Werpanot & Petmalu (Villain & Traitor)</div>
+            <p class="text-xs text-slate-300">
+              Astronaut <strong>Petmalu</strong> injected a periodic element serum into a lunar piranha humanoid, mutating it into a terrifying zombie-piranha Shokoy—<strong>Werpanot</strong>—who devoured Petmalu, grew immortal and fiery, and invaded Earth with mutated <strong>Animal Shokoys</strong> and spaceships.
+            </p>
+          </div>
+        </div>
+
+        <div class="bg-violet-950/40 border border-violet-400/30 rounded-xl p-3.5">
+          <div class="font-extrabold text-violet-300 mb-1">🧙‍♂️ Wizard Zombalungot (Immortal Necromancer Sage)</div>
+          <p class="text-xs text-slate-300">
+            Summoned from beyond when Lodi speaks the name <strong>Zombalungot</strong> from the Wizard Book. Living across centuries through necromantic resurrection, he warns that over 50–100+ years Werpanot's spaceships and Animal Shokoys can overrun Earth unless Lodi claims the <strong>10 Periodic Element Gems</strong> before the villains consume them!
+          </p>
+        </div>
+
+        <div>
+          <div class="font-extrabold text-amber-300 mb-2">💎 The 10 Periodic Element Gems</div>
+          <div id="lore-gems-list" class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SOURCE CODE & LIVE GAME STATE INSPECTOR MODAL -->
+  <div id="source-modal" class="fixed inset-0 z-30 hidden items-center justify-center bg-slate-950/85 backdrop-blur-md p-4">
+    <div class="glass-panel max-w-4xl w-full max-h-[88vh] flex flex-col overflow-hidden border border-emerald-400/40">
+      <div class="px-5 py-3 border-b border-slate-700/80 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span class="font-mono text-emerald-400 font-bold">&lt;/&gt;</span>
+          <h3 class="text-sm sm:text-base font-extrabold text-white">Live Architecture, Source Code & Game State Inspector</h3>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="btn-tab-state" class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-xs font-bold cursor-pointer">Live State JSON</button>
+          <button id="btn-tab-source" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold cursor-pointer">Full HTML Source</button>
+          <button id="btn-copy-inspector" class="px-2.5 py-1 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold cursor-pointer">Copy</button>
+          <button id="btn-close-source" class="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold cursor-pointer">✕</button>
+        </div>
+      </div>
+      <div class="p-4 flex-1 overflow-auto bg-slate-950/90">
+        <pre id="inspector-pre" class="text-[11px] leading-relaxed text-emerald-200 whitespace-pre-wrap break-words"></pre>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST NOTIFICATION -->
+  <div id="toast-banner" class="fixed bottom-14 left-1/2 -translate-x-1/2 z-40 hidden px-4 py-2 rounded-full bg-slate-900/95 border border-cyan-400/50 text-cyan-200 text-xs font-bold shadow-xl">
+    <span id="toast-text"></span>
+  </div>
+
+  <script>
+    /**
+     * ============================================================================
+     * THE CURSE IN SPACESHIP DOWN TO EARTH — COMPLETE SINGLE-FILE 3D MONOPOLY RPG
+     * ============================================================================
+     * Architecture Overview:
+     * 1. Lore & Data Engine:
+     *    - 100 Board Spaces (0..99) arranged on a grand 3D square ring (26x26 perimeter)
+     *      with START/Launchpad, Wizard Zombalungot Sage spaces, Moon Serum / Spaceship
+     *      Invasion nodes, Chance & Community Chest spaces, Gem Shrine spaces, and
+     *      purchasable Properties across themed sectors (Earth Tunnels, Lunar Crater,
+     *      Shokoy Swamps, Neon Megacity, Orbital Shipyard, Necro Sanctum).
+     *    - World Caps: 100 Properties total, up to 100 Houses across the board, up to
+     *      100 Hotels across the board.
+     *    - 10 Periodic Element Gems from the story: Plutonium, Radon, Polonium,
+     *      Cesium, Ununpentium, Osmium, Francium, Thorium, Neptunium, Californium.
+     * 2. Web Audio API & Web Speech AI Voice Engine:
+     *    - Procedural Web Audio synthesizer for background cosmic/mystic soundtrack,
+     *      dice clatter, house/hotel construction chords, Chance/Chest chimes, Gem
+     *      power-up arpeggios, and Werpanot curse alerts (zero external audio files).
+     *    - SpeechSynthesis AI voice lines for key game moments (toggleable).
+     * 3. Three.js 3D Engine:
+     *    - Stylized anime-neon 3D environment with directional & hemisphere lights,
+     *      floating cosmic particles, orbiting Werpanot Spaceship & Moon/Earth landmarks,
+     *      100 3D board tiles with color-coded sector bands & ownership rings,
+     *      instanced/grouped 3D Houses and 3D Hotels on properties, 2 animated 3D Dice
+     *      with realistic bounce/spin physics, and 3D character tokens for Lodi the Dog
+     *      Savior and Werpanot / Animal Shokoy Syndicate.
+     *    - Camera modes: Follow Lodi, Overview Board, Orbit Free-Cam, plus Stereoscopic
+     *      VR-style mode toggle & WebXR session probe.
+     * 4. Interactive UI & Inspector:
+     *    - Responsive HUD, Chance/Community Chest/Gem cards, Story modal, and Live
+     *      State / Source Code Inspector modal.
+     * ============================================================================
+     */
+
+    // --------------------------------------------------------------------------
+    // 1. LORE DATA: 10 PERIODIC ELEMENT GEMS & CHANCE / COMMUNITY CHEST CARDS
+    // --------------------------------------------------------------------------
+    const ELEMENT_GEMS = [
+      { id: 1, symbol: "Pu", name: "Plutonium", title: "Doom Gem", color: "#f97316", power: 18, desc: "Radioactive doom surge that blasts Werpanot's defenses." },
+      { id: 2, symbol: "Rn", name: "Radon", title: "Phantom Gem", color: "#a855f7", power: 16, desc: "Poisonous phantom mist eroding Werpanot's immortal shroud." },
+      { id: 3, symbol: "Po", name: "Polonium", title: "Assassin Gem", color: "#ec4899", power: 20, desc: "Toxic fang curse weakening internal Shokoy mutations." },
+      { id: 4, symbol: "Cs", name: "Cesium", title: "Liquid Fire Gem", color: "#ef4444", power: 22, desc: "Blazing liquid-fire aura matching Werpanot's inferno form." },
+      { id: 5, symbol: "Uup", name: "Ununpentium", title: "Reality Shatter Gem", color: "#38bdf8", power: 24, desc: "Rebounds villain strikes and accelerates Lodi's counter-attacks." },
+      { id: 6, symbol: "Os", name: "Osmium", title: "Crushing Gem", color: "#64748b", power: 19, desc: "Heavy gravitational pull grounding errant Shokoy leaps." },
+      { id: 7, symbol: "Fr", name: "Francium", title: "Chain Reaction Gem", color: "#facc15", power: 23, desc: "Unstable chain reaction breaking elemental immunity." },
+      { id: 8, symbol: "Th", name: "Thorium", title: "Sunlight Gem", color: "#fde047", power: 21, desc: "Solar radiance drying out Shokoy virus spread." },
+      { id: 9, symbol: "Np", name: "Neptunium", title: "Ocean Slayer Gem", color: "#06b6d4", power: 25, desc: "Tidal mastery countering Shokoy aquatic dominance." },
+      { id: 10, symbol: "Cf", name: "Californium", title: "Atomic Curse Gem", color: "#10b981", power: 32, desc: "Supreme atomic curse granting Immortal Good Dog Shokoy supremacy!" }
+    ];
+
+    const CHANCE_CARDS = [
+      {
+        title: "Wizard Zombalungot's Necromancer Call",
+        body: "Lodi speaks the ancient sage's name! Zombalungot channels necromantic power to claim an unclaimed Periodic Element Gem.",
+        effectType: "CLAIM_GEM",
+        value: 1
+      },
+      {
+        title: "Tunnel Survivors' Supply Drop",
+        body: "Humans hiding deep inside Earth's tunnels share salvaged energy cells and funds with Lodi the Dog Savior.",
+        effectType: "MONEY",
+        value: 250
+      },
+      {
+        title: "Werpanot Spaceship Dive-Bomb!",
+        body: "A mutated Shokoy spaceship descends from orbit! Curse threat rises and you pay $120 in emergency shield repairs.",
+        effectType: "CURSE_AND_PAY",
+        curseDelta: 8,
+        moneyDelta: -120
+      },
+      {
+        title: "Reality Shatter Warp",
+        body: "Ununpentium's spatial ripple warps you forward 6 tiles across the 100-tile circuit!",
+        effectType: "MOVE_REL",
+        value: 6
+      },
+      {
+        title: "Petmalu's Moon Serum Echo",
+        body: "An echo of Astronaut Petmalu's lunar experiment triggers a Shokoy mutation surge, though Lodi stands firm!",
+        effectType: "CURSE_DELTA",
+        value: 7
+      }
+    ];
+
+    const COMMUNITY_CHEST_CARDS = [
+      {
+        title: "Restoration of Lost Homes",
+        body: "Lodi's heroic stand revives community spirit across the board. Collect $200 from the Restoration Treasury.",
+        effectType: "MONEY",
+        value: 200
+      },
+      {
+        title: "Sage Zombalungot's Ancient Blessing",
+        body: "Wizard Zombalungot's 1,000-year wisdom purifies part of the curse (-6% Curse Threat) and grants $100.",
+        effectType: "BLESSING",
+        curseDelta: -6,
+        moneyDelta: 100
+      },
+      {
+        title: "Animal Shokoy Pack Skirmish",
+        body: "Mutated Animal Shokoys test the perimeter! Werpanot's syndicate grabs a gem if any remain unclaimed.",
+        effectType: "VILLAIN_GEM",
+        value: 1
+      },
+      {
+        title: "Return to Launchpad Sanctuary",
+        body: "Advance directly to Tile #0 (Earth Launchpad & Tunnel Sanctuary) and collect $200 pass bonus!",
+        effectType: "MOVE_TO",
+        value: 0
+      }
+    ];
+
+    // --------------------------------------------------------------------------
+    // 2. GENERATE 100 BOARD TILES (0..99)
+    // --------------------------------------------------------------------------
+    const SECTORS = [
+      { name: "Earth Tunnel & Launchpad", color: "#22d3ee", basePrice: 120 },
+      { name: "Lunar Serum Crater", color: "#a78bfa", basePrice: 160 },
+      { name: "Shokoy Swamp Outlands", color: "#34d399", basePrice: 200 },
+      { name: "Neon Megacity Ruins", color: "#fbbf24", basePrice: 240 },
+      { name: "Spaceship Landing Zone", color: "#fb7185", basePrice: 280 },
+      { name: "Zombalungot Necro Sanctum", color: "#c084fc", basePrice: 320 }
+    ];
+
+    function buildBoardTiles() {
+      const tiles = [];
+      for (let i = 0; i < 100; i++) {
+        const sectorIdx = Math.floor(i / 17) % SECTORS.length;
+        const sector = SECTORS[sectorIdx];
+
+        if (i === 0) {
+          tiles.push({
+            index: 0,
+            name: "Earth Launchpad & Tunnel Sanctuary",
+            type: "START",
+            sector: sector.name,
+            color: "#22d3ee",
+            price: 0,
+            rent: 0,
+            owner: null,
+            houses: 0,
+            hotels: 0,
+            desc: "Start point where Petmalu launched to the Moon and humans shelter in tunnels. Pass for $200."
+          });
+        } else if (i % 10 === 0) {
+          const gemIndex = (i / 10) - 1; // 0..9 for tiles 10,20,30,40,50,60,70,80,90
+          if (gemIndex >= 0 && gemIndex < ELEMENT_GEMS.length) {
+            const g = ELEMENT_GEMS[gemIndex];
+            tiles.push({
+              index: i,
+              name: `${g.name} Shrine (${g.title})`,
+              type: "GEM_SHRINE",
+              gemId: g.id,
+              sector: "Periodic Element Altar",
+              color: g.color,
+              price: 0,
+              rent: 0,
+              owner: null,
+              houses: 0,
+              hotels: 0,
+              desc: `Sacred altar of ${g.name} [${g.symbol}] — ${g.desc}`
+            });
+          } else {
+            tiles.push({
+              index: i,
+              name: "Wizard Zombalungot's Summoning Circle",
+              type: "SAGE",
+              sector: "Necromancer Realm",
+              color: "#a855f7",
+              price: 0,
+              rent: 0,
+              owner: null,
+              houses: 0,
+              hotels: 0,
+              desc: "Speak the name Zombalungot to receive sage guidance, reduce curse threat, and gain power."
+            });
+          }
+        } else if (i % 7 === 0) {
+          tiles.push({
+            index: i,
+            name: `Cosmic Chance #${i}`,
+            type: "CHANCE",
+            sector: sector.name,
+            color: "#f59e0b",
+            price: 0,
+            rent: 0,
+            owner: null,
+            houses: 0,
+            hotels: 0,
+            desc: "Draw a Chance card altering position, funds, gems, or Werpanot's curse."
+          });
+        } else if (i % 9 === 0) {
+          tiles.push({
+            index: i,
+            name: `Tunnel Community Chest #${i}`,
+            type: "COMMUNITY",
+            sector: sector.name,
+            color: "#10b981",
+            price: 0,
+            rent: 0,
+            owner: null,
+            houses: 0,
+            hotels: 0,
+            desc: "Draw a Community Chest card tied to Earth's survivors, restoration, or Shokoy raids."
+          });
+        } else {
+          const price = sector.basePrice + ((i % 10) * 18);
+          const baseRent = Math.max(15, Math.round(price * 0.16));
+          const propNames = [
+            "Tunnel Relay", "Crater Dome", "Mangrove Dock", "Skybridge", "Hangar Bay",
+            "Obsidian Spire", "Solar Conduit", "Shokoy Reef", "Neon Plaza", "Warp Gate",
+            "Bunker Hub", "Nebula Tower", "Fang Citadel", "Pulse Reactor", "Starport"
+          ];
+          const suffix = propNames[i % propNames.length];
+          tiles.push({
+            index: i,
+            name: `${sector.name.split(" ")[0]} ${suffix} ${i}`,
+            type: "PROPERTY",
+            sector: sector.name,
+            color: sector.color,
+            price,
+            baseRent,
+            rent: baseRent,
+            houseCost: Math.max(50, Math.round(price * 0.45)),
+            hotelCost: Math.max(100, Math.round(price * 0.85)),
+            owner: null, // 'LODI' or 'WERPANOT'
+            houses: 0,
+            hotels: 0,
+            desc: `Strategic sector property (#${i}). Buy, build up to 100 houses & 100 hotels across the board, and collect rent.`
+          });
+        }
+      }
+      return tiles;
+    }
+
+    // --------------------------------------------------------------------------
+    // 3. GAME STATE
+    // --------------------------------------------------------------------------
+    const gameState = {
+      tiles: buildBoardTiles(),
+      players: [
+        {
+          id: "LODI",
+          name: "Lodi (Dog Savior)",
+          role: "Good Dog Shokoy / Protagonist",
+          money: 2200,
+          position: 0,
+          gems: [], // array of gem IDs
+          power: 10,
+          color: "#22d3ee"
+        },
+        {
+          id: "WERPANOT",
+          name: "Werpanot (Shokoy)",
+          role: "Zombie Piranha Villain / Antagonist",
+          money: 2200,
+          position: 50,
+          gems: [],
+          power: 15,
+          color: "#fb7185"
+        }
+      ],
+      currentTurnIndex: 0, // 0 = LODI, 1 = WERPANOT
+      dice: [1, 1],
+      lastRolledDouble: false,
+      hasRolledThisTurn: false,
+      isRolling: false,
+      isMoving: false,
+      curseThreat: 15, // 0..100%
+      spaceshipsCount: 1,
+      animalShokoysCount: 3,
+      selectedTileIndex: 0,
+      cameraMode: "FOLLOW", // FOLLOW | OVERVIEW | ORBIT
+      vrEnabled: false,
+      audioEnabled: true,
+      voiceEnabled: true,
+      logs: []
+    };
+
+    function getActivePlayer() {
+      return gameState.players[gameState.currentTurnIndex];
+    }
+
+    function getTotalHousesOnBoard() {
+      return gameState.tiles.reduce((acc, t) => acc + (t.houses || 0), 0);
+    }
+
+    function getTotalHotelsOnBoard() {
+      return gameState.tiles.reduce((acc, t) => acc + (t.hotels || 0), 0);
+    }
+
+    function getOwnedPropertiesCount() {
+      return gameState.tiles.filter(t => t.type === "PROPERTY" && t.owner !== null).length;
+    }
+
+    function computePropertyRent(tile) {
+      if (!tile || tile.type !== "PROPERTY") return 0;
+      return tile.baseRent + (tile.houses * Math.round(tile.baseRent * 0.65)) + (tile.hotels * Math.round(tile.baseRent * 1.8));
+    }
+
+    // --------------------------------------------------------------------------
+    // 4. WEB AUDIO API SYNTHESIZER & AI VOICE (SPEECH SYNTHESIS)
+    // --------------------------------------------------------------------------
+    const soundEngine = {
+      ctx: null,
+      bgmTimer: null,
+      bgmStep: 0,
+
+      ensureContext() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) {
+            this.ctx = new AudioCtx();
+          }
+        }
+        if (this.ctx && this.ctx.state === "suspended" && gameState.audioEnabled) {
+          this.ctx.resume().catch(() => {});
+        }
+      },
+
+      playTone(freq, duration = 0.18, type = "sine", gainVal = 0.08, delay = 0) {
+        if (!gameState.audioEnabled) return;
+        try {
+          this.ensureContext();
+          if (!this.ctx) return;
+          const now = this.ctx.currentTime + delay;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, now);
+          gain.gain.setValueAtTime(0.0001, now);
+          gain.gain.exponentialRampToValueAtTime(gainVal, now + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + duration + 0.03);
+        } catch (err) {
+          console.warn("Audio tone error:", err);
+        }
+      },
+
+      sfxDiceRoll() {
+        const notes = [210, 290, 240, 360, 310];
+        notes.forEach((n, idx) => this.playTone(n, 0.07, "triangle", 0.07, idx * 0.065));
+      },
+
+      sfxBuy() {
+        this.playTone(440, 0.12, "triangle", 0.09, 0);
+        this.playTone(554.37, 0.14, "triangle", 0.09, 0.09);
+        this.playTone(659.25, 0.2, "sine", 0.1, 0.18);
+      },
+
+      sfxBuild(isHotel = false) {
+        const base = isHotel ? 523.25 : 392.0;
+        this.playTone(base, 0.14, "square", 0.05, 0);
+        this.playTone(base * 1.25, 0.16, "triangle", 0.07, 0.08);
+        this.playTone(base * 1.5, 0.24, "sine", 0.08, 0.16);
+      },
+
+      sfxGemPower() {
+        const chord = [523.25, 659.25, 783.99, 1046.5];
+        chord.forEach((f, i) => this.playTone(f, 0.25, "sine", 0.09, i * 0.075));
+      },
+
+      sfxCurseAlert() {
+        this.playTone(155.56, 0.28, "sawtooth", 0.07, 0);
+        this.playTone(116.54, 0.35, "sawtooth", 0.07, 0.18);
+      },
+
+      sfxCard() {
+        this.playTone(587.33, 0.1, "sine", 0.07, 0);
+        this.playTone(880, 0.16, "triangle", 0.07, 0.08);
+      },
+
+      startSoundtrackLoop() {
+        if (this.bgmTimer) return;
+        // Ambient cosmic/mystic arpeggio pulse every 950ms when audio is ON
+        const scale = [196.0, 233.08, 261.63, 293.66, 349.23, 293.66, 261.63, 220.0];
+        this.bgmTimer = setInterval(() => {
+          if (!gameState.audioEnabled) return;
+          if (!this.ctx || this.ctx.state !== "running") return;
+          const note = scale[this.bgmStep % scale.length];
+          this.bgmStep++;
+          this.playTone(note, 0.55, "sine", 0.022, 0);
+        }, 950);
+      }
+    };
+
+    function speakVoice(text) {
+      if (!gameState.voiceEnabled) return;
+      try {
+        if (!("speechSynthesis" in window)) return;
+        window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance(text);
+        utter.rate = 1.03;
+        utter.pitch = 1.05;
+        utter.volume = 0.85;
+        window.speechSynthesis.speak(utter);
+      } catch (err) {
+        console.warn("Speech synthesis error:", err);
+      }
+    }
+
+    // --------------------------------------------------------------------------
+    // 5. THREE.JS 3D SCENE, BOARD, BUILDINGS, DICE & CHARACTERS
+    // --------------------------------------------------------------------------
+    const canvas = document.getElementById("game-canvas");
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x060a14);
+    scene.fog = new THREE.FogExp2(0x060a14, 0.0085);
+
+    const camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.1, 400);
+    camera.position.set(0, 34, 42);
+
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.15;
+
+    // Anime-stylized Vibrant Lighting
+    const hemiLight = new THREE.HemisphereLight(0x7dd3fc, 0x1e1b4b, 1.05);
+    scene.add(hemiLight);
+
+    const dirLight = new THREE.DirectionalLight(0xfffbeb, 1.55);
+    dirLight.position.set(28, 46, 24);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.width = 2048;
+    dirLight.shadow.mapSize.height = 2048;
+    dirLight.shadow.camera.near = 5;
+    dirLight.shadow.camera.far = 140;
+    const d = 46;
+    dirLight.shadow.camera.left = -d;
+    dirLight.shadow.camera.right = d;
+    dirLight.shadow.camera.top = d;
+    dirLight.shadow.camera.bottom = -d;
+    scene.add(dirLight);
+
+    const neonRimLight = new THREE.PointLight(0x22d3ee, 2.2, 70);
+    neonRimLight.position.set(-22, 14, -22);
+    scene.add(neonRimLight);
+
+    const curseRimLight = new THREE.PointLight(0xfb7185, 2.2, 70);
+    curseRimLight.position.set(22, 14, 22);
+    scene.add(curseRimLight);
+
+    // Cosmic Starfield & Floating Dust
+    const starGeo = new THREE.BufferGeometry();
+    const starCount = 900;
+    const starPos = new Float32Array(starCount * 3);
+    for (let i = 0; i < starCount * 3; i += 3) {
+      starPos[i] = (Math.random() - 0.5) * 180;
+      starPos[i + 1] = Math.random() * 80 + 4;
+      starPos[i + 2] = (Math.random() - 0.5) * 180;
+    }
+    starGeo.setAttribute("position", new THREE.BufferAttribute(starPos, 3));
+    const starMat = new THREE.PointsMaterial({ color: 0xe0f2fe, size: 0.45, transparent: true, opacity: 0.8 });
+    const starField = new THREE.Points(starGeo, starMat);
+    scene.add(starField);
+
+    // Center Lore Hub: Moon / Earth Core & Orbiting Werpanot Spaceship
+    const centerHubGroup = new THREE.Group();
+    scene.add(centerHubGroup);
+
+    const centralPlatform = new THREE.Mesh(
+      new THREE.CylinderGeometry(16.5, 18.2, 1.4, 32),
+      new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.55, roughness: 0.35 })
+    );
+    centralPlatform.position.y = -0.5;
+    centralPlatform.receiveShadow = true;
+    centerHubGroup.add(centralPlatform);
+
+    const centerRing = new THREE.Mesh(
+      new THREE.TorusGeometry(15.2, 0.22, 16, 64),
+      new THREE.MeshStandardMaterial({ color: 0x22d3ee, emissive: 0x0891b2, emissiveIntensity: 0.8 })
+    );
+    centerRing.rotation.x = Math.PI / 2;
+    centerRing.position.y = 0.25;
+    centerHubGroup.add(centerRing);
+
+    // Stylized Moon & Earth Emblem in Center
+    const earthSphere = new THREE.Mesh(
+      new THREE.SphereGeometry(2.8, 28, 28),
+      new THREE.MeshStandardMaterial({ color: 0x0284c7, emissive: 0x0369a1, emissiveIntensity: 0.35, roughness: 0.4 })
+    );
+    earthSphere.position.set(-4.2, 4.2, 0);
+    earthSphere.castShadow = true;
+    centerHubGroup.add(earthSphere);
+
+    const moonSphere = new THREE.Mesh(
+      new THREE.SphereGeometry(1.7, 24, 24),
+      new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.75 })
+    );
+    moonSphere.position.set(4.5, 5.2, -1.5);
+    moonSphere.castShadow = true;
+    centerHubGroup.add(moonSphere);
+
+    // Orbiting Villain Spaceship (Werpanot's Curse Ship)
+    const spaceshipGroup = new THREE.Group();
+    const shipHull = new THREE.Mesh(
+      new THREE.ConeGeometry(1.4, 4.2, 6),
+      new THREE.MeshStandardMaterial({ color: 0xbe123c, emissive: 0x881337, emissiveIntensity: 0.45, metalness: 0.6, roughness: 0.3 })
+    );
+    shipHull.rotation.z = -Math.PI / 2;
+    shipHull.castShadow = true;
+    spaceshipGroup.add(shipHull);
+
+    const shipGlow = new THREE.Mesh(
+      new THREE.SphereGeometry(0.75, 16, 16),
+      new THREE.MeshStandardMaterial({ color: 0xf43f5e, emissive: 0xf43f5e, emissiveIntensity: 1.4 })
+    );
+    shipGlow.position.set(-1.6, 0, 0);
+    spaceshipGroup.add(shipGlow);
+    spaceshipGroup.position.set(0, 8.5, 11);
+    scene.add(spaceshipGroup);
+
+    // --------------------------------------------------------------------------
+    // 100 BOARD TILES IN A 26x26 SQUARE PERIMETER (25 steps per side * 4 = 100)
+    // --------------------------------------------------------------------------
+    const tilePositions = [];
+    const tileMeshes = [];
+    const tileOwnerRings = [];
+    const tileBuildingsGroups = [];
+    const raycaster = new THREE.Raycaster();
+    const pointerNDC = new THREE.Vector2();
+
+    const SIDE_STEPS = 25; // 4 sides * 25 = 100 tiles
+    const STEP_SPACING = 2.25;
+    const HALF_SPAN = (SIDE_STEPS * STEP_SPACING) / 2;
+
+    for (let i = 0; i < 100; i++) {
+      let x = 0;
+      let z = 0;
+      if (i < 25) {
+        // Bottom edge: left to right
+        x = -HALF_SPAN + i * STEP_SPACING;
+        z = HALF_SPAN;
+      } else if (i < 50) {
+        // Right edge: bottom to top
+        const k = i - 25;
+        x = HALF_SPAN;
+        z = HALF_SPAN - k * STEP_SPACING;
+      } else if (i < 75) {
+        // Top edge: right to left
+        const k = i - 50;
+        x = HALF_SPAN - k * STEP_SPACING;
+        z = -HALF_SPAN;
+      } else {
+        // Left edge: top to bottom
+        const k = i - 75;
+        x = -HALF_SPAN;
+        z = -HALF_SPAN + k * STEP_SPACING;
+      }
+      tilePositions.push(new THREE.Vector3(x, 0, z));
+
+      const tileData = gameState.tiles[i];
+      const tileGroup = new THREE.Group();
+      tileGroup.position.set(x, 0, z);
+      tileGroup.userData = { tileIndex: i };
+
+      const baseMat = new THREE.MeshStandardMaterial({
+        color: tileData.type === "PROPERTY" ? 0x1e293b : 0x172554,
+        roughness: 0.42,
+        metalness: 0.25
+      });
+      const baseMesh = new THREE.Mesh(new THREE.BoxGeometry(2.02, 0.55, 2.02), baseMat);
+      baseMesh.position.y = 0.275;
+      baseMesh.castShadow = true;
+      baseMesh.receiveShadow = true;
+      baseMesh.userData = { tileIndex: i };
+      tileGroup.add(baseMesh);
+
+      // Colored trim strip on top of tile
+      const trimMat = new THREE.MeshStandardMaterial({
+        color: new THREE.Color(tileData.color),
+        emissive: new THREE.Color(tileData.color),
+        emissiveIntensity: tileData.type === "PROPERTY" ? 0.22 : 0.65,
+        roughness: 0.3
+      });
+      const trimMesh = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.1, 0.42), trimMat);
+      trimMesh.position.set(0, 0.58, -0.62);
+      trimMesh.userData = { tileIndex: i };
+      tileGroup.add(trimMesh);
+
+      // Special landmark beacon for Gem Shrines & Sage tiles
+      if (tileData.type === "GEM_SHRINE") {
+        const gemMesh = new THREE.Mesh(
+          new THREE.OctahedronGeometry(0.42, 0),
+          new THREE.MeshStandardMaterial({
+            color: new THREE.Color(tileData.color),
+            emissive: new THREE.Color(tileData.color),
+            emissiveIntensity: 0.9,
+            metalness: 0.4,
+            roughness: 0.15
+          })
+        );
+        gemMesh.position.set(0, 1.15, 0.1);
+        gemMesh.userData = { tileIndex: i };
+        tileGroup.add(gemMesh);
+      } else if (tileData.type === "SAGE") {
+        const hatMesh = new THREE.Mesh(
+          new THREE.ConeGeometry(0.48, 1.05, 6),
+          new THREE.MeshStandardMaterial({ color: 0xa855f7, emissive: 0x6b21a8, emissiveIntensity: 0.6 })
+        );
+        hatMesh.position.set(0, 1.12, 0.1);
+        hatMesh.userData = { tileIndex: i };
+        tileGroup.add(hatMesh);
+      }
+
+      // Ownership indicator ring
+      const ownerRing = new THREE.Mesh(
+        new THREE.RingGeometry(0.68, 0.86, 24),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0 })
+      );
+      ownerRing.rotation.x = -Math.PI / 2;
+      ownerRing.position.set(0, 0.57, 0.15);
+      tileGroup.add(ownerRing);
+      tileOwnerRings.push(ownerRing);
+
+      // Container for 3D Houses & 3D Hotels
+      const bGroup = new THREE.Group();
+      bGroup.position.set(0, 0.55, 0.15);
+      tileGroup.add(bGroup);
+      tileBuildingsGroups.push(bGroup);
+
+      scene.add(tileGroup);
+      tileMeshes.push(baseMesh);
+    }
+
+    // Rebuild 3D Houses and 3D Hotels on a tile
+    function syncTileBuildings3D(tileIndex) {
+      const tile = gameState.tiles[tileIndex];
+      const group = tileBuildingsGroups[tileIndex];
+      const ring = tileOwnerRings[tileIndex];
+      if (!tile || !group || !ring) return;
+
+      // Owner ring color
+      if (tile.owner === "LODI") {
+        ring.material.color.setHex(0x22d3ee);
+        ring.material.opacity = 0.85;
+      } else if (tile.owner === "WERPANOT") {
+        ring.material.color.setHex(0xfb7185);
+        ring.material.opacity = 0.85;
+      } else {
+        ring.material.opacity = 0;
+      }
+
+      // Clear previous 3D buildings on this tile
+      while (group.children.length > 0) {
+        const child = group.children[0];
+        group.remove(child);
+      }
+
+      // Render 3D Houses (green/amber cottages)
+      const houseCount = tile.houses || 0;
+      for (let h = 0; h < houseCount; h++) {
+        const angle = (h / Math.max(1, houseCount)) * Math.PI * 2;
+        const r = Math.min(0.55, 0.22 + h * 0.05);
+        const houseMesh = new THREE.Mesh(
+          new THREE.BoxGeometry(0.28, 0.28, 0.28),
+          new THREE.MeshStandardMaterial({
+            color: tile.owner === "LODI" ? 0x34d399 : 0xf59e0b,
+            roughness: 0.35
+          })
+        );
+        houseMesh.position.set(Math.cos(angle) * r, 0.14, Math.sin(angle) * r);
+        houseMesh.castShadow = true;
+        group.add(houseMesh);
+      }
+
+      // Render 3D Hotels (tall golden/crimson towers)
+      const hotelCount = tile.hotels || 0;
+      for (let k = 0; k < hotelCount; k++) {
+        const hotelGroup = new THREE.Group();
+        const body = new THREE.Mesh(
+          new THREE.BoxGeometry(0.42, 0.72, 0.42),
+          new THREE.MeshStandardMaterial({
+            color: tile.owner === "LODI" ? 0xfbbf24 : 0xe11d48,
+            emissive: tile.owner === "LODI" ? 0xb45309 : 0x881337,
+            emissiveIntensity: 0.35,
+            metalness: 0.3,
+            roughness: 0.25
+          })
+        );
+        body.position.y = 0.36;
+        body.castShadow = true;
+        hotelGroup.add(body);
+
+        const spire = new THREE.Mesh(
+          new THREE.ConeGeometry(0.32, 0.34, 4),
+          new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfde047, emissiveIntensity: 0.4 })
+        );
+        spire.position.y = 0.88;
+        spire.rotation.y = Math.PI / 4;
+        hotelGroup.add(spire);
+
+        hotelGroup.position.set((k - (hotelCount - 1) / 2) * 0.48, 0, 0);
+        group.add(hotelGroup);
+      }
+    }
+
+    // --------------------------------------------------------------------------
+    // 3D CHARACTER TOKENS: LODI THE DOG SAVIOR & WERPANOT (SHOKOY)
+    // --------------------------------------------------------------------------
+    function createCharacterToken(isLodi) {
+      const root = new THREE.Group();
+
+      const bodyColor = isLodi ? 0x22d3ee : 0xef4444;
+      const accentColor = isLodi ? 0xfbbf24 : 0x10b981;
+
+      // Built with CylinderGeometry + end spheres for full Three.js r128 compatibility
+      const torsoMat = new THREE.MeshStandardMaterial({
+        color: bodyColor,
+        emissive: bodyColor,
+        emissiveIntensity: 0.28,
+        roughness: 0.3
+      });
+      const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.4, 0.72, 16), torsoMat);
+      torso.position.y = 0.72;
+      torso.castShadow = true;
+      root.add(torso);
+
+      const upperCap = new THREE.Mesh(new THREE.SphereGeometry(0.36, 16, 12), torsoMat);
+      upperCap.position.y = 1.08;
+      upperCap.castShadow = true;
+      root.add(upperCap);
+
+      const lowerCap = new THREE.Mesh(new THREE.SphereGeometry(0.4, 16, 12), torsoMat);
+      lowerCap.position.y = 0.36;
+      lowerCap.castShadow = true;
+      root.add(lowerCap);
+
+      const head = new THREE.Mesh(
+        new THREE.SphereGeometry(0.42, 16, 16),
+        new THREE.MeshStandardMaterial({ color: accentColor, roughness: 0.35 })
+      );
+      head.position.y = 1.45;
+      head.castShadow = true;
+      root.add(head);
+
+      // Ears for Lodi / Dorsal fin for Werpanot Shokoy
+      if (isLodi) {
+        const earGeo = new THREE.ConeGeometry(0.16, 0.42, 6);
+        const earMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b });
+        const leftEar = new THREE.Mesh(earGeo, earMat);
+        leftEar.position.set(-0.26, 1.82, 0);
+        leftEar.rotation.z = 0.28;
+        const rightEar = new THREE.Mesh(earGeo, earMat);
+        rightEar.position.set(0.26, 1.82, 0);
+        rightEar.rotation.z = -0.28;
+        root.add(leftEar, rightEar);
+      } else {
+        const fin = new THREE.Mesh(
+          new THREE.ConeGeometry(0.22, 0.72, 4),
+          new THREE.MeshStandardMaterial({ color: 0x059669, emissive: 0x047857, emissiveIntensity: 0.4 })
+        );
+        fin.position.set(0, 1.15, -0.35);
+        fin.rotation.x = -0.45;
+        root.add(fin);
+      }
+
+      // Halo / Aura ring above token
+      const aura = new THREE.Mesh(
+        new THREE.TorusGeometry(0.55, 0.05, 10, 28),
+        new THREE.MeshBasicMaterial({ color: isLodi ? 0x67e8f9 : 0xfda4af })
+      );
+      aura.rotation.x = Math.PI / 2;
+      aura.position.y = 2.05;
+      root.add(aura);
+
+      return root;
+    }
+
+    const lodiToken = createCharacterToken(true);
+    const werpanotToken = createCharacterToken(false);
+    scene.add(lodiToken, werpanotToken);
+
+    function updateTokensPositionImmediate() {
+      const pLodi = tilePositions[gameState.players[0].position];
+      const pWerp = tilePositions[gameState.players[1].position];
+      lodiToken.position.set(pLodi.x - 0.42, 0.55, pLodi.z - 0.25);
+      werpanotToken.position.set(pWerp.x + 0.42, 0.55, pWerp.z + 0.25);
+    }
+    updateTokensPositionImmediate();
+
+    // --------------------------------------------------------------------------
+    // 2 ANIMATED 3D DICE WITH FACE TEXTURES & BOUNCE PHYSICS
+    // --------------------------------------------------------------------------
+    function createDiceFaceTexture(num) {
+      const c = document.createElement("canvas");
+      c.width = 128;
+      c.height = 128;
+      const ctx = c.getContext("2d");
+      ctx.fillStyle = "#f8fafc";
+      ctx.fillRect(0, 0, 128, 128);
+      ctx.strokeStyle = "#0f172a";
+      ctx.lineWidth = 10;
+      ctx.strokeRect(5, 5, 118, 118);
+
+      const pipCoords = {
+        1: [[64, 64]],
+        2: [[36, 36], [92, 92]],
+        3: [[34, 34], [64, 64], [94, 94]],
+        4: [[36, 36], [92, 36], [36, 92], [92, 92]],
+        5: [[36, 36], [92, 36], [64, 64], [36, 92], [92, 92]],
+        6: [[36, 30], [92, 30], [36, 64], [92, 64], [36, 98], [92, 98]]
+      };
+
+      ctx.fillStyle = num === 1 || num === 6 ? "#e11d48" : "#0f172a";
+      (pipCoords[num] || pipCoords[1]).forEach(([px, py]) => {
+        ctx.beginPath();
+        ctx.arc(px, py, 12, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      return new THREE.CanvasTexture(c);
+    }
+
+    // Standard die face mapping: +X=1, -X=6, +Y=2, -Y=5, +Z=3, -Z=4
+    const faceOrder = [1, 6, 2, 5, 3, 4];
+    const diceMaterials = faceOrder.map(n => new THREE.MeshStandardMaterial({ map: createDiceFaceTexture(n), roughness: 0.28 }));
+
+    function create3DDie(offsetX) {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(1.45, 1.45, 1.45), diceMaterials);
+      mesh.position.set(offsetX, 2.2, 0);
+      mesh.castShadow = true;
+      scene.add(mesh);
+      return mesh;
+    }
+
+    const die1Mesh = create3DDie(-1.4);
+    const die2Mesh = create3DDie(1.4);
+
+    // Target Euler rotations to show rolled face upward (+Y)
+    const faceUpRotations = {
+      1: new THREE.Euler(0, 0, Math.PI / 2),
+      6: new THREE.Euler(0, 0, -Math.PI / 2),
+      2: new THREE.Euler(0, 0, 0),
+      5: new THREE.Euler(Math.PI, 0, 0),
+      3: new THREE.Euler(-Math.PI / 2, 0, 0),
+      4: new THREE.Euler(Math.PI / 2, 0, 0)
+    };
+
+    const diceAnim = {
+      active: false,
+      elapsed: 0,
+      duration: 1.05,
+      targetA: 1,
+      targetB: 1,
+      onComplete: null
+    };
+
+    function rollAnimatedDice(callback) {
+      if (diceAnim.active) return;
+      const a = Math.floor(Math.random() * 6) + 1;
+      const b = Math.floor(Math.random() * 6) + 1;
+      gameState.dice = [a, b];
+      gameState.lastRolledDouble = (a === b);
+      gameState.isRolling = true;
+
+      diceAnim.active = true;
+      diceAnim.elapsed = 0;
+      diceAnim.targetA = a;
+      diceAnim.targetB = b;
+      diceAnim.onComplete = callback;
+
+      soundEngine.sfxDiceRoll();
+      updateHUD();
+    }
+
+    // --------------------------------------------------------------------------
+    // 6. GAMEPLAY MECHANICS: MOVEMENT, PROPERTIES, HOUSES, HOTELS, CARDS, GEMS
+    // --------------------------------------------------------------------------
+    function appendLog(msg, tone = "info") {
+      const timeStr = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+      gameState.logs.unshift({ time: timeStr, msg, tone });
+      if (gameState.logs.length > 60) gameState.logs.pop();
+      renderLogs();
+    }
+
+    function showToast(msg) {
+      const banner = document.getElementById("toast-banner");
+      const textEl = document.getElementById("toast-text");
+      textEl.textContent = msg;
+      banner.classList.remove("hidden");
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => banner.classList.add("hidden"), 2600);
+    }
+
+    function openCardModal(category, title, body, effectText, onDismiss) {
+      document.getElementById("card-category-badge").textContent = category;
+      document.getElementById("card-title").textContent = title;
+      document.getElementById("card-body").textContent = body;
+      document.getElementById("card-effect-pill").textContent = effectText;
+      const modal = document.getElementById("card-modal");
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
+
+      const btn = document.getElementById("btn-close-card");
+      const handler = () => {
+        btn.removeEventListener("click", handler);
+        modal.classList.add("hidden");
+        modal.classList.remove("flex");
+        if (typeof onDismiss === "function") onDismiss();
+      };
+      btn.addEventListener("click", handler);
+    }
+
+    function claimGemForPlayer(player, specificGemId = null) {
+      const ownedAll = new Set([...gameState.players[0].gems, ...gameState.players[1].gems]);
+      let chosen = null;
+      if (specificGemId && !ownedAll.has(specificGemId)) {
+        chosen = ELEMENT_GEMS.find(g => g.id === specificGemId);
+      } else {
+        chosen = ELEMENT_GEMS.find(g => !ownedAll.has(g.id));
+      }
+
+      if (!chosen) {
+        // All 10 gems claimed: boost power directly
+        player.power += 12;
+        appendLog(`${player.name} absorbed extra elemental resonance (+12 Power)!`, "gem");
+        return null;
+      }
+
+      player.gems.push(chosen.id);
+      player.power += chosen.power;
+      if (player.id === "LODI") {
+        gameState.curseThreat = Math.max(0, gameState.curseThreat - 5);
+        soundEngine.sfxGemPower();
+        speakVoice(`Lodi claimed the ${chosen.name} ${chosen.title}!`);
+        appendLog(`💎 Lodi consumed ${chosen.name} [${chosen.symbol}] (${chosen.title})! Power +${chosen.power}.`, "gem");
+      } else {
+        gameState.curseThreat = Math.min(100, gameState.curseThreat + 8);
+        soundEngine.sfxCurseAlert();
+        appendLog(`⚠️ Werpanot seized ${chosen.name} (${chosen.title})! Curse Threat +8%.`, "danger");
+      }
+      return chosen;
+    }
+
+    function resolveCardDraw(deckType, player, afterCallback) {
+      const deck = deckType === "CHANCE" ? CHANCE_CARDS : COMMUNITY_CHEST_CARDS;
+      const card = deck[Math.floor(Math.random() * deck.length)];
+      soundEngine.sfxCard();
+      speakVoice(`${categoryLabel(deckType)}: ${card.title}`);
+
+      let effectSummary = "";
+      if (card.effectType === "MONEY") {
+        player.money += card.value;
+        effectSummary = `${player.name} receives $${card.value}.`;
+      } else if (card.effectType === "CURSE_AND_PAY") {
+        gameState.curseThreat = Math.min(100, gameState.curseThreat + card.curseDelta);
+        gameState.spaceshipsCount += 1;
+        player.money = Math.max(0, player.money + card.moneyDelta);
+        effectSummary = `Curse +${card.curseDelta}%, Spaceships +1, Funds ${card.moneyDelta}.`;
+      } else if (card.effectType === "CURSE_DELTA") {
+        gameState.curseThreat = Math.max(0, Math.min(100, gameState.curseThreat + card.value));
+        gameState.animalShokoysCount += card.value > 0 ? 2 : 0;
+        effectSummary = `Curse Threat shifted by ${card.value > 0 ? "+" : ""}${card.value}%.`;
+      } else if (card.effectType === "MOVE_REL") {
+        const nextPos = (player.position + card.value + 100) % 100;
+        if (player.position + card.value >= 100) player.money += 200;
+        player.position = nextPos;
+        updateTokensPositionImmediate();
+        effectSummary = `Warped to Tile #${nextPos}.`;
+      } else if (card.effectType === "MOVE_TO") {
+        player.position = card.value;
+        player.money += 200;
+        updateTokensPositionImmediate();
+        effectSummary = `Returned to Tile #0 (+$200 pass bonus).`;
+      } else if (card.effectType === "BLESSING") {
+        gameState.curseThreat = Math.max(0, gameState.curseThreat + card.curseDelta);
+        player.money += card.moneyDelta;
+        effectSummary = `Curse ${card.curseDelta}%, +$${card.moneyDelta}.`;
+      } else if (card.effectType === "CLAIM_GEM") {
+        const g = claimGemForPlayer(player);
+        effectSummary = g ? `Claimed ${g.name} (${g.title})!` : `Gained +12 Elemental Power!`;
+      } else if (card.effectType === "VILLAIN_GEM") {
+        const villain = gameState.players[1];
+        const g = claimGemForPlayer(villain);
+        effectSummary = g ? `Werpanot claimed ${g.name}!` : `Werpanot gained +10 Power!`;
+      }
+
+      appendLog(`[${deckType}] ${card.title} — ${effectSummary}`, "card");
+      updateHUD();
+
+      openCardModal(
+        deckType === "CHANCE" ? "✨ CHANCE CARD" : "📦 COMMUNITY CHEST",
+        card.title,
+        card.body,
+        effectSummary,
+        afterCallback
+      );
+    }
+
+    function categoryLabel(deckType) {
+      return deckType === "CHANCE" ? "Chance Card" : "Community Chest";
+    }
+
+    function handleLandedTile(player) {
+      const tile = gameState.tiles[player.position];
+      gameState.selectedTileIndex = tile.index;
+
+      if (tile.type === "PROPERTY") {
+        if (tile.owner === null) {
+          appendLog(`${player.name} landed on unclaimed ${tile.name} ($${tile.price}).`, "info");
+          if (player.id === "WERPANOT") {
+            // Werpanot AI auto-buys if affordable
+            if (player.money >= tile.price + 150) {
+              buyPropertyForPlayer(player, tile);
+            }
+          }
+        } else if (tile.owner !== player.id) {
+          const ownerPlayer = gameState.players.find(p => p.id === tile.owner);
+          const rentDue = computePropertyRent(tile);
+          const paid = Math.min(player.money, rentDue);
+          player.money -= paid;
+          if (ownerPlayer) ownerPlayer.money += paid;
+          soundEngine.sfxCurseAlert();
+          appendLog(`💸 ${player.name} paid $${paid} rent to ${ownerPlayer ? ownerPlayer.name : tile.owner} on ${tile.name}.`, "warn");
+        } else {
+          appendLog(`${player.name} visited own property ${tile.name} (🏠 ${tile.houses} | 🏨 ${tile.hotels}).`, "info");
+        }
+      } else if (tile.type === "GEM_SHRINE") {
+        const alreadyHeld = gameState.players[0].gems.includes(tile.gemId) || gameState.players[1].gems.includes(tile.gemId);
+        if (!alreadyHeld) {
+          const claimed = claimGemForPlayer(player, tile.gemId);
+          if (claimed) {
+            showToast(`💎 ${player.name} claimed ${claimed.name} (${claimed.title})!`);
+          }
+        } else {
+          player.power += 5;
+          appendLog(`${player.name} meditated at ${tile.name} (+5 Power).`, "gem");
+        }
+      } else if (tile.type === "SAGE") {
+        gameState.curseThreat = Math.max(0, gameState.curseThreat - 6);
+        player.power += 8;
+        soundEngine.sfxGemPower();
+        speakVoice("Wizard Zombalungot guides Lodi against the Shokoy curse.");
+        appendLog(`🧙‍♂️ Wizard Zombalungot blessed ${player.name} at ${tile.name} (-6% Curse, +8 Power).`, "gem");
+      } else if (tile.type === "CHANCE") {
+        resolveCardDraw("CHANCE", player);
+      } else if (tile.type === "COMMUNITY") {
+        resolveCardDraw("COMMUNITY", player);
+      } else if (tile.type === "START") {
+        player.money += 100;
+        appendLog(`🚀 ${player.name} rallied at Earth Launchpad & Tunnel Sanctuary (+$100).`, "good");
+      }
+
+      // Check Lodi's Victory Condition: 10/10 Gems & Curse <= 20%
+      if (gameState.players[0].gems.length >= 10 && gameState.curseThreat <= 25) {
+        speakVoice("Victory! Lodi the Dog Savior has gathered all ten Periodic Element Gems and saved Earth!");
+        appendLog("🏆 VICTORY! Lodi the Dog Savior holds all 10 Periodic Element Gems and purified Earth!", "gem");
+      }
+
+      updateHUD();
+    }
+
+    function buyPropertyForPlayer(player, tile) {
+      if (!tile || tile.type !== "PROPERTY" || tile.owner !== null) return false;
+      if (getOwnedPropertiesCount() >= 100) {
+        showToast("All 100 properties on the board are already owned!");
+        return false;
+      }
+      if (player.money < tile.price) {
+        showToast("Insufficient funds to buy this property!");
+        return false;
+      }
+      player.money -= tile.price;
+      tile.owner = player.id;
+      tile.rent = computePropertyRent(tile);
+      syncTileBuildings3D(tile.index);
+      soundEngine.sfxBuy();
+      appendLog(`🏙️ ${player.name} purchased ${tile.name} for $${tile.price}.`, "good");
+      updateHUD();
+      return true;
+    }
+
+    function buildHouseForPlayer(player, tile) {
+      if (!tile || tile.type !== "PROPERTY" || tile.owner !== player.id) return false;
+      if (getTotalHousesOnBoard() >= 100) {
+        showToast("Board cap reached: Maximum 100 Houses across the entire board!");
+        return false;
+      }
+      if (tile.houses >= 4) {
+        showToast("Max 4 houses per property before upgrading to a Hotel!");
+        return false;
+      }
+      if (player.money < tile.houseCost) {
+        showToast(`Need $${tile.houseCost} to build a House.`);
+        return false;
+      }
+      player.money -= tile.houseCost;
+      tile.houses += 1;
+      tile.rent = computePropertyRent(tile);
+      syncTileBuildings3D(tile.index);
+      soundEngine.sfxBuild(false);
+      appendLog(`🏠 ${player.name} built a House on ${tile.name} (${tile.houses}/4 houses, board total: ${getTotalHousesOnBoard()}/100).`, "good");
+      updateHUD();
+      return true;
+    }
+
+    function buildHotelForPlayer(player, tile) {
+      if (!tile || tile.type !== "PROPERTY" || tile.owner !== player.id) return false;
+      if (getTotalHotelsOnBoard() >= 100) {
+        showToast("Board cap reached: Maximum 100 Hotels across the entire board!");
+        return false;
+      }
+      if (player.money < tile.hotelCost) {
+        showToast(`Need $${tile.hotelCost} to build a Hotel.`);
+        return false;
+      }
+      player.money -= tile.hotelCost;
+      tile.hotels += 1;
+      tile.rent = computePropertyRent(tile);
+      syncTileBuildings3D(tile.index);
+      soundEngine.sfxBuild(true);
+      appendLog(`🏨 ${player.name} built a Hotel on ${tile.name} (board total: ${getTotalHotelsOnBoard()}/100).`, "gem");
+      updateHUD();
+      return true;
+    }
+
+    function startPlayerTurnRoll() {
+      const player = getActivePlayer();
+      if (gameState.isRolling || gameState.isMoving || gameState.hasRolledThisTurn) return;
+
+      soundEngine.ensureContext();
+      soundEngine.startSoundtrackLoop();
+
+      rollAnimatedDice(() => {
+        gameState.isRolling = false;
+        gameState.hasRolledThisTurn = true;
+        const sum = gameState.dice[0] + gameState.dice[1];
+        const prevPos = player.position;
+        const rawNext = prevPos + sum;
+        const wrapped = rawNext >= 100;
+        player.position = rawNext % 100;
+
+        if (wrapped) {
+          player.money += 200;
+          appendLog(`🔄 ${player.name} completed a full circuit past Launchpad (+$200)!`, "good");
+        }
+
+        updateTokensPositionImmediate();
+        appendLog(`🎲 ${player.name} rolled ${gameState.dice[0]} + ${gameState.dice[1]} = ${sum}${gameState.lastRolledDouble ? " (DOUBLES!)" : ""} → Tile #${player.position}.`, "info");
+        handleLandedTile(player);
+      });
+    }
+
+    function endCurrentTurn() {
+      if (gameState.isRolling || gameState.isMoving) return;
+      if (!gameState.hasRolledThisTurn) {
+        showToast("Roll the 2 3D dice first before ending turn!");
+        return;
+      }
+
+      // If doubles rolled, active player can take a bonus roll
+      if (gameState.lastRolledDouble) {
+        gameState.hasRolledThisTurn = false;
+        gameState.lastRolledDouble = false;
+        showToast(`🎲 Doubles rolled! ${getActivePlayer().name} gets a bonus roll!`);
+        updateHUD();
+        return;
+      }
+
+      gameState.currentTurnIndex = (gameState.currentTurnIndex + 1) % gameState.players.length;
+      gameState.hasRolledThisTurn = false;
+      gameState.lastRolledDouble = false;
+
+      const nextPlayer = getActivePlayer();
+      updateHUD();
+
+      // Automated Werpanot Shokoy turn after a brief beat
+      if (nextPlayer.id === "WERPANOT") {
+        setTimeout(() => {
+          if (getActivePlayer().id === "WERPANOT" && !gameState.hasRolledThisTurn) {
+            startPlayerTurnRoll();
+            setTimeout(() => {
+              // Werpanot builds a house if he owns a property and can afford it
+              const ownedProps = gameState.tiles.filter(t => t.type === "PROPERTY" && t.owner === "WERPANOT" && t.houses < 4);
+              if (ownedProps.length > 0) {
+                const candidate = ownedProps[0];
+                if (nextPlayer.money >= candidate.houseCost + 250) {
+                  buildHouseForPlayer(nextPlayer, candidate);
+                }
+              }
+              setTimeout(() => {
+                if (getActivePlayer().id === "WERPANOT" && gameState.hasRolledThisTurn) {
+                  endCurrentTurn();
+                }
+              }, 850);
+            }, 1350);
+          }
+        }, 650);
+      }
+    }
+
+    // --------------------------------------------------------------------------
+    // 7. HUD & UI RENDERING
+    // --------------------------------------------------------------------------
+    function renderLogs() {
+      const container = document.getElementById("event-log");
+      container.innerHTML = "";
+      gameState.logs.forEach(entry => {
+        const div = document.createElement("div");
+        const colorClass =
+          entry.tone === "gem" ? "text-amber-300 border-amber-500/30 bg-amber-950/25" :
+          entry.tone === "danger" ? "text-rose-300 border-rose-500/30 bg-rose-950/25" :
+          entry.tone === "warn" ? "text-orange-300 border-orange-500/30 bg-orange-950/25" :
+          entry.tone === "good" ? "text-emerald-300 border-emerald-500/30 bg-emerald-950/25" :
+          "text-slate-200 border-slate-800 bg-slate-900/60";
+        div.className = `px-2.5 py-1.5 rounded-lg border ${colorClass}`;
+        div.innerHTML = `<span class="font-mono text-[10px] text-slate-400 mr-1.5">[${entry.time}]</span>${entry.msg}`;
+        container.appendChild(div);
+      });
+    }
+
+    function updateHUD() {
+      const active = getActivePlayer();
+      const selTile = gameState.tiles[gameState.selectedTileIndex] || gameState.tiles[0];
+
+      document.getElementById("hud-turn-player").textContent = active.name;
+      document.getElementById("hud-turn-player").style.color = active.color;
+
+      const [d1, d2] = gameState.dice;
+      document.getElementById("hud-dice-readout").textContent =
+        `🎲 ${d1} + ${d2} = ${d1 + d2}${gameState.lastRolledDouble ? " (DBL)" : ""}`;
+
+      // Players list
+      const pList = document.getElementById("players-list");
+      pList.innerHTML = "";
+      gameState.players.forEach(p => {
+        const isTurn = p.id === active.id;
+        const propCount = gameState.tiles.filter(t => t.type === "PROPERTY" && t.owner === p.id).length;
+        const card = document.createElement("div");
+        card.className = `p-2.5 rounded-xl border transition ${isTurn ? "bg-slate-800/95 border-cyan-400/60" : "bg-slate-900/65 border-slate-800"}`;
+        card.innerHTML = `
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-extrabold" style="color:${p.color}">${p.name}</span>
+            <span class="text-xs font-mono font-bold text-emerald-300">$${p.money.toLocaleString()}</span>
+          </div>
+          <div class="flex items-center justify-between text-[10px] font-mono text-slate-300 mt-1">
+            <span>Tile #${p.position}</span>
+            <span>💎 ${p.gems.length} Gems</span>
+            <span>🏙️ ${propCount} Props</span>
+            <span>⚡ ${p.power}</span>
+          </div>
+        `;
+        pList.appendChild(card);
+      });
+
+      // Pool stats
+      document.getElementById("stat-owned-props").textContent = `${getOwnedPropertiesCount()} / 100`;
+      document.getElementById("stat-houses-pool").textContent = `${getTotalHousesOnBoard()} / 100`;
+      document.getElementById("stat-hotels-pool").textContent = `${getTotalHotelsOnBoard()} / 100`;
+
+      // Curse meter
+      document.getElementById("curse-threat-pct").textContent = `${gameState.curseThreat}%`;
+      document.getElementById("curse-threat-bar").style.width = `${gameState.curseThreat}%`;
+      document.getElementById("stat-spaceships").textContent = `Spaceships: ${gameState.spaceshipsCount}`;
+      document.getElementById("stat-animal-shokoys").textContent = `Animal Shokoys: ${gameState.animalShokoysCount}`;
+      document.getElementById("stat-lodi-power").textContent = `Lodi Power: ${gameState.players[0].power}`;
+
+      // 10 Gems Grid
+      document.getElementById("gems-collected-count").textContent = `${gameState.players[0].gems.length} / 10 Lodi`;
+      const gemsGrid = document.getElementById("gems-grid");
+      gemsGrid.innerHTML = "";
+      ELEMENT_GEMS.forEach(g => {
+        const heldByLodi = gameState.players[0].gems.includes(g.id);
+        const heldByWerp = gameState.players[1].gems.includes(g.id);
+        const badge = document.createElement("div");
+        badge.className = `px-2 py-1 rounded-lg border flex items-center justify-between truncate ${
+          heldByLodi ? "bg-emerald-950/60 border-emerald-400/50 text-emerald-200" :
+          heldByWerp ? "bg-rose-950/60 border-rose-400/50 text-rose-200" :
+          "bg-slate-900/70 border-slate-800 text-slate-400"
+        }`;
+        const statusTag = heldByLodi ? "LODI" : heldByWerp ? "SHOKOY" : g.symbol;
+        badge.innerHTML = `<span class="truncate font-semibold">${g.name}</span><span class="font-mono text-[9px] ml-1">${statusTag}</span>`;
+        gemsGrid.appendChild(badge);
+      });
+
+      // Selected / Active Tile Inspector
+      document.getElementById("tile-index-badge").textContent = `TILE #${selTile.index}`;
+      document.getElementById("tile-type-badge").textContent = selTile.type;
+      document.getElementById("tile-name").textContent = selTile.name;
+      document.getElementById("tile-price-tag").textContent =
+        selTile.type === "PROPERTY" ? `$${selTile.price}` : selTile.type;
+      document.getElementById("tile-desc").textContent = selTile.desc;
+
+      const ownerText = selTile.owner === "LODI" ? "Lodi" : selTile.owner === "WERPANOT" ? "Werpanot" : "Unclaimed";
+      document.getElementById("tile-owner-label").textContent = `Owner: ${ownerText}`;
+      document.getElementById("tile-buildings-label").textContent = `🏠 ${selTile.houses || 0} | 🏨 ${selTile.hotels || 0}`;
+      document.getElementById("tile-rent-label").textContent =
+        selTile.type === "PROPERTY" ? `Rent: $${computePropertyRent(selTile)}` : "Special Tile";
+
+      // Action Button States
+      const isHumanTurn = active.id === "LODI";
+      const canRoll = isHumanTurn && !gameState.hasRolledThisTurn && !gameState.isRolling && !gameState.isMoving;
+      document.getElementById("btn-roll-dice").disabled = !canRoll;
+      document.getElementById("btn-roll-label").textContent =
+        !isHumanTurn ? "WERPANOT TAKING TURN..." :
+        gameState.hasRolledThisTurn ? "ROLLED THIS TURN" : "ROLL 2 3D DICE";
+
+      const targetProp = (selTile.type === "PROPERTY" && selTile.owner === null)
+        ? selTile
+        : gameState.tiles[active.position];
+
+      const canBuy = isHumanTurn && targetProp && targetProp.type === "PROPERTY" && targetProp.owner === null && active.money >= targetProp.price;
+      document.getElementById("btn-buy-prop").disabled = !canBuy;
+      document.getElementById("btn-buy-prop").textContent = canBuy ? `🏙️ Buy ($${targetProp.price})` : "🏙️ Buy Property";
+
+      const buildTarget = (selTile.type === "PROPERTY" && selTile.owner === active.id)
+        ? selTile
+        : (gameState.tiles[active.position].type === "PROPERTY" && gameState.tiles[active.position].owner === active.id)
+          ? gameState.tiles[active.position]
+          : null;
+
+      const canBuildHouse = isHumanTurn && buildTarget && buildTarget.houses < 4 && active.money >= buildTarget.houseCost && getTotalHousesOnBoard() < 100;
+      document.getElementById("btn-build-house").disabled = !canBuildHouse;
+      document.getElementById("btn-build-house").textContent = buildTarget ? `🏠 +House ($${buildTarget.houseCost})` : "🏠 + House";
+
+      const canBuildHotel = isHumanTurn && buildTarget && active.money >= buildTarget.hotelCost && getTotalHotelsOnBoard() < 100;
+      document.getElementById("btn-build-hotel").disabled = !canBuildHotel;
+      document.getElementById("btn-build-hotel").textContent = buildTarget ? `🏨 +Hotel ($${buildTarget.hotelCost})` : "🏨 + Hotel";
+
+      document.getElementById("btn-end-turn").disabled = !(isHumanTurn && gameState.hasRolledThisTurn && !gameState.isRolling);
+    }
+
+    // --------------------------------------------------------------------------
+    // 8. CAMERA ORBIT, MODES, VR TOGGLE & RESIZE
+    // --------------------------------------------------------------------------
+    let isPointerDragging = false;
+    let prevPointer = { x: 0, y: 0 };
+    let orbitYaw = 0.45;
+    let orbitPitch = 0.72;
+    let orbitDistance = 48;
+
+    canvas.addEventListener("pointerdown", (e) => {
+      isPointerDragging = true;
+      prevPointer = { x: e.clientX, y: e.clientY };
+
+      // Raycast tile click
+      const rect = canvas.getBoundingClientRect();
+      pointerNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointerNDC.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointerNDC, camera);
+      const hits = raycaster.intersectObjects(tileMeshes, false);
+      if (hits.length > 0 && hits[0].object.userData && typeof hits[0].object.userData.tileIndex === "number") {
+        gameState.selectedTileIndex = hits[0].object.userData.tileIndex;
+        updateHUD();
+      }
+    });
+
+    window.addEventListener("pointermove", (e) => {
+      if (!isPointerDragging) return;
+      const dx = e.clientX - prevPointer.x;
+      const dy = e.clientY - prevPointer.y;
+      prevPointer = { x: e.clientX, y: e.clientY };
+
+      orbitYaw -= dx * 0.0065;
+      orbitPitch = Math.max(0.22, Math.min(1.38, orbitPitch + dy * 0.0065));
+      if (gameState.cameraMode !== "ORBIT") {
+        gameState.cameraMode = "ORBIT";
+        document.getElementById("cam-mode-label").textContent = "Free Orbit";
+      }
+    });
+
+    window.addEventListener("pointerup", () => {
+      isPointerDragging = false;
+    });
+
+    canvas.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      orbitDistance = Math.max(16, Math.min(95, orbitDistance + e.deltaY * 0.025));
+    }, { passive: false });
+
+    function updateCamera(elapsed) {
+      const lookTarget = new THREE.Vector3(0, 0.5, 0);
+
+      if (gameState.cameraMode === "FOLLOW") {
+        const activeToken = gameState.currentTurnIndex === 0 ? lodiToken : werpanotToken;
+        lookTarget.lerp(activeToken.position, 0.75);
+        const desiredPos = new THREE.Vector3(
+          lookTarget.x + Math.sin(orbitYaw) * 18,
+          lookTarget.y + 14,
+          lookTarget.z + Math.cos(orbitYaw) * 18
+        );
+        camera.position.lerp(desiredPos, 0.08);
+        camera.lookAt(lookTarget);
+      } else if (gameState.cameraMode === "OVERVIEW") {
+        const desiredPos = new THREE.Vector3(0, 56, 36);
+        camera.position.lerp(desiredPos, 0.08);
+        camera.lookAt(0, 0, 0);
+      } else {
+        const x = orbitDistance * Math.sin(orbitPitch) * Math.sin(orbitYaw);
+        const y = orbitDistance * Math.cos(orbitPitch);
+        const z = orbitDistance * Math.sin(orbitPitch) * Math.cos(orbitYaw);
+        camera.position.lerp(new THREE.Vector3(x, y, z), 0.12);
+        camera.lookAt(0, 0.5, 0);
+      }
+
+      // Subtle VR micro-parallax sway when VR mode is active
+      if (gameState.vrEnabled) {
+        camera.position.x += Math.sin(elapsed * 2.1) * 0.14;
+      }
+    }
+
+    window.addEventListener("resize", () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // --------------------------------------------------------------------------
+    // 9. UI EVENT LISTENERS & MODALS (LORE + SOURCE/STATE INSPECTOR)
+    // --------------------------------------------------------------------------
+    document.getElementById("btn-roll-dice").addEventListener("click", startPlayerTurnRoll);
+    document.getElementById("btn-buy-prop").addEventListener("click", () => {
+      const active = getActivePlayer();
+      const sel = gameState.tiles[gameState.selectedTileIndex];
+      const prop = (sel && sel.type === "PROPERTY" && sel.owner === null) ? sel : gameState.tiles[active.position];
+      buyPropertyForPlayer(active, prop);
+    });
+    document.getElementById("btn-build-house").addEventListener("click", () => {
+      const active = getActivePlayer();
+      const sel = gameState.tiles[gameState.selectedTileIndex];
+      const prop = (sel && sel.type === "PROPERTY" && sel.owner === active.id) ? sel : gameState.tiles[active.position];
+      buildHouseForPlayer(active, prop);
+    });
+    document.getElementById("btn-build-hotel").addEventListener("click", () => {
+      const active = getActivePlayer();
+      const sel = gameState.tiles[gameState.selectedTileIndex];
+      const prop = (sel && sel.type === "PROPERTY" && sel.owner === active.id) ? sel : gameState.tiles[active.position];
+      buildHotelForPlayer(active, prop);
+    });
+    document.getElementById("btn-end-turn").addEventListener("click", endCurrentTurn);
+    document.getElementById("btn-clear-log").addEventListener("click", () => {
+      gameState.logs = [];
+      renderLogs();
+    });
+
+    document.querySelectorAll(".jump-tile-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const idx = Number(btn.getAttribute("data-jump")) || 0;
+        gameState.selectedTileIndex = idx;
+        const pos = tilePositions[idx];
+        if (pos) {
+          orbitYaw = Math.atan2(pos.x, pos.z);
+          gameState.cameraMode = "ORBIT";
+          document.getElementById("cam-mode-label").textContent = "Free Orbit";
+        }
+        updateHUD();
+      });
+    });
+
+    document.getElementById("btn-cam-mode").addEventListener("click", () => {
+      const order = ["FOLLOW", "OVERVIEW", "ORBIT"];
+      const labels = { FOLLOW: "Follow Lodi", OVERVIEW: "Board Overview", ORBIT: "Free Orbit" };
+      const next = order[(order.indexOf(gameState.cameraMode) + 1) % order.length];
+      gameState.cameraMode = next;
+      document.getElementById("cam-mode-label").textContent = labels[next];
+    });
+
+    document.getElementById("btn-vr-toggle").addEventListener("click", async () => {
+      gameState.vrEnabled = !gameState.vrEnabled;
+      document.body.classList.toggle("vr-active", gameState.vrEnabled);
+      document.getElementById("vr-label").textContent = gameState.vrEnabled ? "VR: ON" : "VR: OFF";
+      showToast(gameState.vrEnabled ? "Stereoscopic VR View Enabled" : "Standard 3D View Restored");
+
+      // Optional WebXR session probe if browser supports immersive-vr
+      if (gameState.vrEnabled && navigator.xr && navigator.xr.isSessionSupported) {
+        try {
+          const supported = await navigator.xr.isSessionSupported("immersive-vr");
+          if (supported) {
+            appendLog("🥽 WebXR immersive-vr headset detected; stereoscopic HUD active.", "info");
+          }
+        } catch (_) {}
+      }
+    });
+
+    document.getElementById("btn-audio-toggle").addEventListener("click", () => {
+      gameState.audioEnabled = !gameState.audioEnabled;
+      document.getElementById("audio-label").textContent = gameState.audioEnabled ? "Audio: ON" : "Audio: OFF";
+      if (gameState.audioEnabled) {
+        soundEngine.ensureContext();
+        soundEngine.startSoundtrackLoop();
+      }
+      showToast(gameState.audioEnabled ? "Web Audio Soundtrack & SFX ON" : "Audio Muted");
+    });
+
+    document.getElementById("btn-voice-toggle").addEventListener("click", () => {
+      gameState.voiceEnabled = !gameState.voiceEnabled;
+      document.getElementById("voice-label").textContent = gameState.voiceEnabled ? "AI Voice: ON" : "AI Voice: OFF";
+      if (gameState.voiceEnabled) speakVoice("AI Voice enabled for Lodi the Dog Savior.");
+      showToast(gameState.voiceEnabled ? "AI Voice Announcements ON" : "AI Voice OFF");
+    });
+
+    // Populate Lore Modal Gems
+    const loreGemsContainer = document.getElementById("lore-gems-list");
+    ELEMENT_GEMS.forEach(g => {
+      const item = document.createElement("div");
+      item.className = "bg-slate-900/85 border border-slate-700/80 rounded-lg p-2.5";
+      item.innerHTML = `
+        <div class="font-bold flex items-center justify-between" style="color:${g.color}">
+          <span>${g.id}. ${g.name} [${g.symbol}]</span>
+          <span class="font-mono text-[10px] text-slate-300">+${g.power} PWR</span>
+        </div>
+        <div class="text-[11px] font-semibold text-amber-200">${g.title}</div>
+        <div class="text-[11px] text-slate-300 mt-0.5">${g.desc}</div>
+      `;
+      loreGemsContainer.appendChild(item);
+    });
+
+    document.getElementById("btn-open-lore").addEventListener("click", () => {
+      document.getElementById("lore-modal").classList.remove("hidden");
+      document.getElementById("lore-modal").classList.add("flex");
+    });
+    document.getElementById("btn-close-lore").addEventListener("click", () => {
+      document.getElementById("lore-modal").classList.add("hidden");
+      document.getElementById("lore-modal").classList.remove("flex");
+    });
+
+    // Source / Live State Inspector Modal
+    let inspectorTab = "STATE";
+    function refreshInspectorContent() {
+      const pre = document.getElementById("inspector-pre");
+      if (inspectorTab === "STATE") {
+        const snapshot = {
+          title: "The Curse In Spaceship Down To Earth",
+          totalTiles: gameState.tiles.length,
+          boardPools: {
+            ownedProperties: `${getOwnedPropertiesCount()} / 100`,
+            housesBuilt: `${getTotalHousesOnBoard()} / 100`,
+            hotelsBuilt: `${getTotalHotelsOnBoard()} / 100`
+          },
+          curseThreat: `${gameState.curseThreat}%`,
+          spaceshipsCount: gameState.spaceshipsCount,
+          animalShokoysCount: gameState.animalShokoysCount,
+          players: gameState.players,
+          elements: ELEMENT_GEMS.map(e => `${e.id}. ${e.name} (${e.title})`)
+        };
+        pre.textContent = JSON.stringify(snapshot, null, 2);
+      } else {
+        pre.textContent = "<!DOCTYPE html>\n" + document.documentElement.outerHTML;
+      }
+    }
+
+    document.getElementById("btn-open-source").addEventListener("click", () => {
+      inspectorTab = "STATE";
+      document.getElementById("btn-tab-state").className = "px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-xs font-bold cursor-pointer";
+      document.getElementById("btn-tab-source").className = "px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold cursor-pointer";
+      refreshInspectorContent();
+      document.getElementById("source-modal").classList.remove("hidden");
+      document.getElementById("source-modal").classList.add("flex");
+    });
+
+    document.getElementById("btn-tab-state").addEventListener("click", () => {
+      inspectorTab = "STATE";
+      document.getElementById("btn-tab-state").className = "px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-xs font-bold cursor-pointer";
+      document.getElementById("btn-tab-source").className = "px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold cursor-pointer";
+      refreshInspectorContent();
+    });
+
+    document.getElementById("btn-tab-source").addEventListener("click", () => {
+      inspectorTab = "SOURCE";
+      document.getElementById("btn-tab-source").className = "px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-xs font-bold cursor-pointer";
+      document.getElementById("btn-tab-state").className = "px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold cursor-pointer";
+      refreshInspectorContent();
+    });
+
+    document.getElementById("btn-copy-inspector").addEventListener("click", () => {
+      const text = document.getElementById("inspector-pre").textContent || "";
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand("copy");
+        showToast("Copied to clipboard!");
+      } catch (_) {
+        showToast("Copy unavailable in sandbox.");
+      }
+      document.body.removeChild(ta);
+    });
+
+    document.getElementById("btn-close-source").addEventListener("click", () => {
+      document.getElementById("source-modal").classList.add("hidden");
+      document.getElementById("source-modal").classList.remove("flex");
+    });
+
+    // --------------------------------------------------------------------------
+    // 10. MAIN ANIMATION LOOP
+    // --------------------------------------------------------------------------
+    const clock = new THREE.Clock();
+    let frameCounter = 0;
+    let fpsTimer = 0;
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(0.05, clock.getDelta());
+      const elapsed = clock.elapsedTime;
+
+      // FPS readout
+      frameCounter++;
+      fpsTimer += dt;
+      if (fpsTimer >= 0.75) {
+        const fps = Math.round(frameCounter / fpsTimer);
+        document.getElementById("fps-counter").textContent = `${fps} FPS`;
+        frameCounter = 0;
+        fpsTimer = 0;
+      }
+
+      // Animate center planets & orbiting Werpanot spaceship
+      earthSphere.rotation.y += dt * 0.45;
+      moonSphere.rotation.y += dt * 0.3;
+      centerRing.rotation.z += dt * 0.25;
+      starField.rotation.y += dt * 0.012;
+
+      const shipAngle = elapsed * 0.55;
+      const shipRadius = 11.5 + (gameState.spaceshipsCount - 1) * 0.6;
+      spaceshipGroup.position.set(
+        Math.cos(shipAngle) * shipRadius,
+        8.2 + Math.sin(elapsed * 2.2) * 0.9,
+        Math.sin(shipAngle) * shipRadius
+      );
+      spaceshipGroup.rotation.y = -shipAngle;
+
+      // Gentle bobbing on Lodi & Werpanot tokens
+      const pLodi = tilePositions[gameState.players[0].position];
+      const pWerp = tilePositions[gameState.players[1].position];
+      lodiToken.position.x = pLodi.x - 0.42;
+      lodiToken.position.z = pLodi.z - 0.25;
+      lodiToken.position.y = 0.55 + Math.abs(Math.sin(elapsed * 3.4)) * 0.24;
+
+      werpanotToken.position.x = pWerp.x + 0.42;
+      werpanotToken.position.z = pWerp.z + 0.25;
+      werpanotToken.position.y = 0.55 + Math.abs(Math.sin(elapsed * 3.0 + 1.1)) * 0.24;
+
+      // Animate 2 3D Dice bounce & spin
+      if (diceAnim.active) {
+        diceAnim.elapsed += dt;
+        const t = Math.min(1, diceAnim.elapsed / diceAnim.duration);
+        const bounce = Math.abs(Math.sin(t * Math.PI * 3.5)) * (1 - t) * 4.5;
+
+        die1Mesh.position.y = 1.45 + bounce;
+        die2Mesh.position.y = 1.45 + bounce * 0.92;
+
+        if (t < 0.82) {
+          die1Mesh.rotation.x += dt * 15;
+          die1Mesh.rotation.y += dt * 13;
+          die2Mesh.rotation.x -= dt * 14;
+          die2Mesh.rotation.z += dt * 16;
+        } else {
+          const settle = (t - 0.82) / 0.18;
+          const rotA = faceUpRotations[diceAnim.targetA] || new THREE.Euler();
+          const rotB = faceUpRotations[diceAnim.targetB] || new THREE.Euler();
+          die1Mesh.rotation.x = THREE.MathUtils.lerp(die1Mesh.rotation.x, rotA.x, settle);
+          die1Mesh.rotation.y = THREE.MathUtils.lerp(die1Mesh.rotation.y, rotA.y, settle);
+          die1Mesh.rotation.z = THREE.MathUtils.lerp(die1Mesh.rotation.z, rotA.z, settle);
+
+          die2Mesh.rotation.x = THREE.MathUtils.lerp(die2Mesh.rotation.x, rotB.x, settle);
+          die2Mesh.rotation.y = THREE.MathUtils.lerp(die2Mesh.rotation.y, rotB.y, settle);
+          die2Mesh.rotation.z = THREE.MathUtils.lerp(die2Mesh.rotation.z, rotB.z, settle);
+        }
+
+        if (t >= 1) {
+          diceAnim.active = false;
+          die1Mesh.position.y = 1.45;
+          die2Mesh.position.y = 1.45;
+          const cb = diceAnim.onComplete;
+          diceAnim.onComplete = null;
+          if (typeof cb === "function") cb();
+        }
+      } else {
+        die1Mesh.position.y = 1.45 + Math.sin(elapsed * 2.0) * 0.06;
+        die2Mesh.position.y = 1.45 + Math.cos(elapsed * 2.0) * 0.06;
+      }
+
+      updateCamera(elapsed);
+      renderer.render(scene, camera);
+    }
+
+    // Initialize Initial Chronicle & HUD
+    appendLog("🚀 Petmalu's Moon serum created Werpanot (Shokoy). Wizard Zombalungot guides Lodi the Dog Savior!", "gem");
+    appendLog("🎲 Roll the 2 3D dice to traverse 100 tiles, claim 10 Periodic Element Gems, and build up to 100 houses & 100 hotels.", "info");
+    updateHUD();
+
+    window.addEventListener("load", () => {
+      animate();
+    });
+  </script>
+</body>
+</html>
